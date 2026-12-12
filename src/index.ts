@@ -7,11 +7,14 @@ import { createClient } from 'rivetkit/client';
  *
  * Same four function names and payloads (only the prefix differs), so a caller
  * swaps `jido::` for `rivet::` and compares routing, latency and resume
- * behaviour. The backend is a rivetkit actor kept in SQLite, not a JS object.
+ * behaviour. The backend is a rivetkit registry whose `agent` actor runs Pi
+ * Durable (@rivet-dev/pi): a crashed run resumes from the actor's SQLite.
  */
 const ENDPOINT = process.env.RIVET_ENDPOINT ?? 'http://127.0.0.1:6420';
 const client = createClient(ENDPOINT, { namespace: 'default' });
+
 const memory = () => client.memory.getOrCreate(['shared']);
+const agent = (conversation?: string) => client.agent.getOrCreate([conversation ?? 'shared']);
 
 const worker = registerWorker(process.env.III_URL ?? 'ws://localhost:49134', {
   workerName: 'rivet',
@@ -21,7 +24,7 @@ worker.registerFunction(
   'rivet::health',
   async () => ({ ...(await memory().health()), endpoint: ENDPOINT }),
   {
-    description: 'Probe the Rivet actor registry behind this worker.',
+    description: 'Probe the Rivet registry and its memory actor.',
     response_format: {
       type: 'object',
       properties: { ok: { type: 'boolean' } },
@@ -61,15 +64,21 @@ worker.registerFunction(
 
 worker.registerFunction(
   'rivet::runner::run',
-  async () => ({
-    ok: false,
-    reason: 'not_implemented',
-    detail:
-      'Rivet has no harness layer: a task runner needs one actor per task. See /home/weiyiacc/rivet-runner/runner-pi.mjs for the pattern.',
-  }),
+  async (payload: { task: string; conversation?: string }) => {
+    const result = await agent(payload.conversation).prompt(payload.task);
+    return result;
+  },
   {
-    description: 'Placeholder: Rivet-side coding runs are one actor per task (not yet built).',
-    request_format: { type: 'object', properties: { task: { type: 'string' } } },
+    description:
+      'Run a coding task on Pi Durable inside the Rivet actor. Waits for the run; the actor keeps state in SQLite, so a crash resumes the run rather than losing it.',
+    request_format: {
+      type: 'object',
+      properties: {
+        task: { type: 'string', description: 'Self-contained coding task.' },
+        conversation: { type: 'string', description: 'Conversation key; defaults to "shared".' },
+      },
+      required: ['task'],
+    },
   },
 );
 
