@@ -15,6 +15,14 @@ routing, latency, storage and resume behaviour without touching the caller.
 | `rivet::memory::recall` | `{ query?, limit? }` | `memory.recall({query, limit})` |
 | `rivet::runner::run` | `{ task }` | `agent.prompt(task)` — Pi Durable |
 
+## Where the actors live
+
+The registry that serves `agent` and `memory` is its own repository,
+[`WeiYiAcc/rivet-actors`](https://github.com/WeiYiAcc/rivet-actors). This worker only adapts
+`rivet::*` onto it. Start that repository (`node actors.mjs`) before the worker: `rivet::health`
+and `rivet::memory::*` need a registry behind the engine, and `rivet::runner::run` needs the
+`agent` actor, which only that registry registers.
+
 ## Pi Durable (the reason Rivet is in this A/B)
 
 State lives in the actor's SQLite (`db({onMigrate})`), so a crashed run resumes from what was
@@ -32,8 +40,15 @@ Four things bite, in this order:
 3. **Every model needs `cost`** (`{ input, output, cacheRead, cacheWrite, imageOutput, tiers }`).
    Without it the SDK throws `Cannot read properties of undefined (reading 'tiers')` and surfaces
    it only as `reason: model_error` — no log line anywhere.
-4. **Pi Durable ships no file or shell tools.** The host injects them via `pi({ tools })`; this
-   repository gives a single `bash` tool running in the workspace with the provider env.
+4. **Tools come from `@earendil-works/pi-durable/tools`, not from hand-written tools.** Pi Durable
+   ships the `coding-tools` extension (`read`, `write`, `edit`, `bash`) and its own docstring says
+   "nothing installs it automatically": install it with `createRegistry()` +
+   `registry.install(CodingTools)`, and give it an execution environment through `sandbox:`,
+   which `@rivet-dev/pi` wires to the sandbox adapter's `sandboxEnv`. Without the registry the
+   conversation resolves to `tools: []` and the model may still answer - by inventing the result.
+   A `pi-coding-agent` `ToolDefinition` cannot be dropped into `pi({ tools })`: it is a different
+   type family from Pi Durable's `ToolRegistration`. See `WeiYiAcc/rivet-actors` for the working
+   configuration and the two WSL/podman gotchas that look like broken tools.
 
 ```js
 export const agent = pi({
