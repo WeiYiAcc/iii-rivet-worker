@@ -90,7 +90,7 @@ export const agent = pi({
 ```bash
 npm install
 npm run start          # the worker
-node rivet/actors.mjs  # the registry + actors (engine on 127.0.0.1:6420)
+# the registry lives in WeiYiAcc/rivet-actors: npm install && node actors.mjs there
 ```
 
 > Compose containers do not inherit your shell PATH. If node/npm come from a version manager,
