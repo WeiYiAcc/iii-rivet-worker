@@ -65,8 +65,21 @@ worker.registerFunction(
 worker.registerFunction(
   'rivet::runner::run',
   async (payload: { task: string; conversation?: string }) => {
-    const result = await agent(payload.conversation).prompt(payload.task);
-    return result;
+    const conversation = payload.conversation ?? 'shared';
+    const result = await agent(conversation).prompt(payload.task);
+
+    // Same envelope shape as jido::runner::run, so an A/B caller can compare
+    // the two without adapting: `ok`, `status`, `output`, `backend`,
+    // `conversation`, plus the Rivet-specific submission id.
+    return {
+      ok: result?.status === 'done',
+      status: result?.status,
+      output: result?.text,
+      text: result?.text,
+      backend: 'rivet',
+      conversation,
+      submission_id: result?.submissionId,
+    };
   },
   {
     description:
