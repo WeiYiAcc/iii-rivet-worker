@@ -26,8 +26,12 @@ and `rivet::memory::*` need a registry behind the engine, and `rivet::runner::ru
 ## Pi Durable (the reason Rivet is in this A/B)
 
 State lives in the actor's SQLite (`db({onMigrate})`), so a crashed run resumes from what was
-committed. Measured on this project: a 10-step bash loop was killed after step 3 with `kill -9`
-on the whole engine, restarted, and continued from step 4 to step 10 with no duplicates.
+committed, but a tool call is **not** replayed: an interrupted tool returns to the model as
+`<harness>[error] Tool bash was interrupted and may have partially run</harness>`
+(`pi.tool-result` with `isError: true`) and the model decides what to do next. The work runs
+outside the actor - in a sandbox container for the coding tools - so it may outlive a crash or die
+with it; the earlier "continued from step 4" observation was the loop surviving as an orphan
+process. See `WeiYiAcc/rivet-actors` for the discriminator run.
 
 ### Configuring a custom OpenAI-compatible provider
 
