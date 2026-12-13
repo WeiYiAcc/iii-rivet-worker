@@ -72,7 +72,8 @@ export const agent = pi({
     },
   },
   apiKeys: { magpie: process.env.OPENAI_API_KEY },
-  tools: { bash: { /* execute(c, {command}) */ } },
+  registry: (() => { const r = createRegistry(); r.install(CodingTools); return r; })(),
+  sandbox: dockerProvider({ image: "ubuntu:24.04", cwd: "/tmp", network: "none" }),
 });
 ```
 
